@@ -5,9 +5,9 @@ import shutil
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
-from test_comparison import hit, snapshot
+from test_comparison import hit, raw, snapshot
 
-from retrieval_diff import compare
+from retrieval_diff import Snapshot, compare
 from retrieval_diff.report import html_report
 
 
@@ -50,6 +50,35 @@ def main():
             assert page.locator(".query").count() == 1, "search loses sources named in diagnostics"
 
         check("search missing source IDs from diagnostics", missing, missing_source_search)
+
+        quoted = raw()
+        quoted["queries"][0]["query"] = 'How do I enable "legacy mode"?'
+        quoted_snapshot = Snapshot.from_dict(quoted)
+        windows_path = r"C:\docs\policy.md"
+        path_snapshot = snapshot(
+            stages=[
+                {"name": "search", "hits": [hit(windows_path)]},
+                {"name": "context", "hits": []},
+            ]
+        )
+
+        def literal_search(term):
+            def search(page):
+                page.get_by_label("Search queries").fill(term)
+                assert page.locator(".query").count() == 1, f"search loses literal {term!r}"
+
+            return search
+
+        check(
+            "search quoted query text",
+            compare(quoted_snapshot, quoted_snapshot),
+            literal_search('"LEGACY MODE"'),
+        )
+        check(
+            "search literal Windows source path in recorded stage",
+            compare(path_snapshot, path_snapshot),
+            literal_search(windows_path.lower()),
+        )
 
         staged = compare(
             snapshot(
@@ -112,7 +141,7 @@ def main():
     if failures:
         raise SystemExit(f"{len(failures)} report regressions: {json.dumps(failures)}")
     print(
-        "Report regression checks passed: unchanged-source search, retained state, top-k highlights, unlabeled mobile layout."
+        "Report regression checks passed: source and literal text search, retained state, top-k highlights, unlabeled mobile layout."
     )
 
 

@@ -693,6 +693,20 @@
         box.append(body);
         return box;
       }
+      function matchesSearch(q) {
+        if (!search) return true;
+        return [
+          q.query_id,
+          q.query,
+          ...q.lost_documents,
+          ...q.gained_documents,
+          ...q.diagnoses.map((d) => d.document_id),
+          ...(q.baseline.relevant_document_ids ?? []),
+          ...(q.candidate.relevant_document_ids ?? []),
+          ...q.baseline.stages.flatMap((s) => s.hits.map((h) => h.document_id)),
+          ...q.candidate.stages.flatMap((s) => s.hits.map((h) => h.document_id)),
+        ].some((text) => text.toLowerCase().includes(search));
+      }
       function draw() {
         for (const box of document.querySelectorAll(".query"))
           state.get(box.dataset.queryId).open = box.open;
@@ -702,23 +716,7 @@
               (filter === "changed"
                 ? q.lost_documents.length || q.gained_documents.length
                 : q.status === filter)) &&
-            JSON.stringify([
-              q.query_id,
-              q.query,
-              q.lost_documents,
-              q.gained_documents,
-              q.diagnoses.map((d) => d.document_id),
-              q.baseline.relevant_document_ids,
-              q.candidate.relevant_document_ids,
-              q.baseline.stages.flatMap((s) =>
-                s.hits.map((h) => h.document_id),
-              ),
-              q.candidate.stages.flatMap((s) =>
-                s.hits.map((h) => h.document_id),
-              ),
-            ])
-              .toLowerCase()
-              .includes(search),
+            matchesSearch(q),
         );
         byId("queries").replaceChildren(...visible.map(card));
         if (!visible.length)
