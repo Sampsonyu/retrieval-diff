@@ -44,6 +44,12 @@ def html_report(report: dict, *, navigation: Sequence[tuple[str, str]] = ()) -> 
     )
 
 
+def gate_label(summary: dict) -> str:
+    if summary["gate"] == "pass" and summary["labeled"] < summary["queries"]:
+        return "PARTIAL PASS"
+    return summary["gate"].upper()
+
+
 def markdown_report(report: dict) -> str:
     def cell(value: str) -> str:
         # Raw HTML is escaped for Markdown viewers that allow it.
@@ -55,7 +61,7 @@ def markdown_report(report: dict) -> str:
     lines = [
         "# Retrieval Diff",
         "",
-        f"Gate: **{s['gate'].upper()}**",
+        f"Gate: **{gate_label(s)}**",
         "",
         f"{s['queries']} queries · {s['labeled']} labeled · {s['regressed']} regressed",
         "",

@@ -1,13 +1,14 @@
 import contextlib
 import io
+import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from test_comparison import snapshot
+from test_comparison import hit, raw, snapshot
 
-from retrieval_diff import RunRecorder, ValidationError, compare
+from retrieval_diff import RunRecorder, Snapshot, ValidationError, compare
 from retrieval_diff.cli import main
 from retrieval_diff.report import html_report
 
@@ -46,6 +47,39 @@ class BugRegressionTests(unittest.TestCase):
                 code = main(["compare", str(source), str(source), "--html", str(output)])
             self.assertEqual(code, 2)
             self.assertEqual(source.read_bytes(), original)
+
+    def test_mixed_label_coverage_is_visible_in_cli_and_markdown(self):
+        baseline = raw()
+        baseline["queries"].append(
+            {
+                "query_id": "unlabeled",
+                "query": "A question without relevance labels",
+                "stages": [{"name": "context", "hits": [hit("unscored-source")]}],
+            }
+        )
+        candidate = Snapshot.from_dict(baseline).to_dict()
+        candidate["queries"][1]["stages"][0]["hits"] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            before, after = root / "before.json", root / "after.json"
+            markdown, report = root / "report.md", root / "report.json"
+            Snapshot.from_dict(baseline).save(before)
+            Snapshot.from_dict(candidate).save(after)
+            stdout = io.StringIO()
+            args = ["compare", str(before), str(after)]
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+                code = main([*args, "--markdown", str(markdown), "--json", str(report)])
+                strict_code = main([*args, "--require-labels"])
+            self.assertEqual(code, 0)
+            self.assertEqual(strict_code, 2)
+            summary = json.loads(report.read_text(encoding="utf-8"))["summary"]
+            self.assertEqual(
+                (summary["gate"], summary["labeled"], summary["queries"]), ("pass", 1, 2)
+            )
+            with self.subTest(output="CLI"):
+                self.assertIn("Gate: PARTIAL PASS", stdout.getvalue())
+            with self.subTest(output="Markdown"):
+                self.assertIn("Gate: **PARTIAL PASS**", markdown.read_text(encoding="utf-8"))
 
     def test_optional_report_navigation_is_escaped_and_cannot_inject_script_urls(self):
         report = compare(snapshot(), snapshot())

@@ -10,7 +10,7 @@ from pathlib import Path
 from . import __version__
 from .compare import compare
 from .model import Snapshot, ValidationError
-from .report import html_report, markdown_report
+from .report import gate_label, html_report, markdown_report
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
         print(
-            f"Gate: {s['gate'].upper()} | queries: {s['queries']} | labeled: {s['labeled']} | "
+            f"Gate: {gate_label(s)} | queries: {s['queries']} | labeled: {s['labeled']} | "
             f"regressed: {s['regressed']} | improved: {s['improved']}"
         )
         for q in report["queries"]:
