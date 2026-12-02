@@ -137,6 +137,8 @@ the wrong passage. Passage-level evidence checks are future work.
 `--max-recall-drop 0.05` permits an absolute recall drop of 0.05 per query.
 `--max-mrr-drop 0` also fails on any reciprocal-rank drop. A metric decline within
 the allowed policy is explicitly labeled `declined_within_policy` or `mixed`.
+When the reciprocal-rank gate is enabled, Markdown reports include its threshold,
+the before/after reciprocal-rank values, and the violated metrics for each query.
 
 | Exit | Meaning |
 | --- | --- |

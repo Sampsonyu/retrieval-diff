@@ -81,6 +81,61 @@ class BugRegressionTests(unittest.TestCase):
             with self.subTest(output="Markdown"):
                 self.assertIn("Gate: **PARTIAL PASS**", markdown.read_text(encoding="utf-8"))
 
+    def test_markdown_explains_a_reciprocal_rank_gate_with_unchanged_recall(self):
+        before = raw(hits=[hit("a"), hit("b")])
+        before["queries"].append(
+            {
+                **raw(gold=None)["queries"][0],
+                "query_id": "unlabeled",
+            }
+        )
+        after = Snapshot.from_dict(before).to_dict()
+        after["queries"][0]["stages"][0]["hits"].reverse()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline, candidate = root / "before.json", root / "after.json"
+            markdown = root / "report.md"
+            Snapshot.from_dict(before).save(baseline)
+            Snapshot.from_dict(after).save(candidate)
+            args = [
+                "compare",
+                str(baseline),
+                str(candidate),
+                "--k",
+                "2",
+                "--markdown",
+                str(markdown),
+            ]
+
+            with (
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(main(args), 0)
+                self.assertNotIn("Reciprocal rank before", markdown.read_text(encoding="utf-8"))
+                self.assertEqual(main([*args, "--max-mrr-drop", "0"]), 1)
+                failed_report = markdown.read_text(encoding="utf-8")
+                self.assertEqual(main([*args, "--max-mrr-drop", "0.5"]), 0)
+                allowed_report = markdown.read_text(encoding="utf-8")
+
+            self.assertIn(
+                "Reciprocal rank before | Reciprocal rank after | Violations", failed_report
+            )
+            self.assertIn("Maximum per-query reciprocal-rank drop: 0.0", failed_report)
+            self.assertIn(
+                "| q1 | regressed | 1.000 | 1.000 |  | 1.000 | 0.500 | reciprocal_rank |",
+                failed_report,
+            )
+            self.assertIn(
+                "| unlabeled | unlabeled | unlabeled | unlabeled |  | unlabeled | unlabeled | unlabeled |",
+                failed_report,
+            )
+            self.assertIn(
+                "| q1 | declined_within_policy | 1.000 | 1.000 |  | 1.000 | 0.500 | none |",
+                allowed_report,
+            )
+            self.assertIn("Maximum per-query reciprocal-rank drop: 0.5", allowed_report)
+
     def test_optional_report_navigation_is_escaped_and_cannot_inject_script_urls(self):
         report = compare(snapshot(), snapshot())
         html = html_report(report, navigation=[("Home <safe>", "../index.html")])

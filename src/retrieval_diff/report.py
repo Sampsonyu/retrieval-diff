@@ -57,7 +57,14 @@ def markdown_report(report: dict) -> str:
 
         return html.escape(value).replace("|", "\\|").replace("\n", " ").replace("\r", " ")
 
+    def metric(values: dict | None, name: str) -> str:
+        return f"{values[name]:.3f}" if values is not None else "unlabeled"
+
+    def row(cells: list[str]) -> str:
+        return "| " + " | ".join(cells) + " |"
+
     s = report["summary"]
+    mrr_limit = report["policy"]["max_mrr_drop"]
     lines = [
         "# Retrieval Diff",
         "",
@@ -65,16 +72,33 @@ def markdown_report(report: dict) -> str:
         "",
         f"{s['queries']} queries · {s['labeled']} labeled · {s['regressed']} regressed",
         "",
-        "| Query | Status | Recall before | Recall after | Lost sources |",
-        "| --- | --- | ---: | ---: | --- |",
     ]
+    headings = ["Query", "Status", "Recall before", "Recall after", "Lost sources"]
+    alignment = ["---", "---", "---:", "---:", "---"]
+    if mrr_limit is not None:
+        lines.extend([f"Maximum per-query reciprocal-rank drop: {mrr_limit}", ""])
+        headings.extend(["Reciprocal rank before", "Reciprocal rank after", "Violations"])
+        alignment.extend(["---:", "---:", "---"])
+    lines.extend([row(headings), row(alignment)])
+
     for q in report["queries"]:
         bm, cm = q["baseline_metrics"], q["candidate_metrics"]
-        b = f"{bm['document_recall']:.3f}" if bm is not None else "unlabeled"
-        c = f"{cm['document_recall']:.3f}" if cm is not None else "unlabeled"
-        lines.append(
-            f"| {cell(q['query_id'])} | {q['status']} | {b} | {c} | "
-            f"{cell(', '.join(q['lost_documents']))} |"
-        )
+        cells = [
+            cell(q["query_id"]),
+            q["status"],
+            metric(bm, "document_recall"),
+            metric(cm, "document_recall"),
+            cell(", ".join(q["lost_documents"])),
+        ]
+        if mrr_limit is not None:
+            violations = ", ".join(q["violations"]) or "none"
+            cells.extend(
+                [
+                    metric(bm, "reciprocal_rank"),
+                    metric(cm, "reciprocal_rank"),
+                    violations if bm is not None else "unlabeled",
+                ]
+            )
+        lines.append(row(cells))
     lines.extend(["", "## Interpretation", ""] + [f"- {w}" for w in report["warnings"]])
     return "\n".join(lines) + "\n"
